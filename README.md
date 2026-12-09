@@ -1,0 +1,113 @@
+# 📡 LongTail Radar
+
+An AI agent that scans Solana **long-tail** meme tokens, enriches them with
+**CoinGecko market context**, applies hard on-chain risk gates, and explains
+every verdict in plain language.
+
+Built for the Superteam Earn hackathon **"Long Tail: AI Agents with
+Coingecko Data"** (CoinGecko). One project, one track.
+
+> Research only. A PASS means "passes the gates, worth watching" — it is
+> **never a buy signal** and never a guarantee. Most long-tail tokens die.
+
+## Why this exists
+
+Long-tail Solana tokens are where the 100x stories and the 99% collapses both
+live. In our own tracking, tokens that looked exciting in their first hour —
+clean contract, revoked authorities, zero insiders — still collapsed 98–99%
+within hours. The tells were measurable: 24h volume many times the market
+cap (wash trading), concentrated top holders, bundled wallets, and entries
+made after the token had already run. LongTail Radar encodes those lessons
+as hard gates and refuses to dress a rejection up as a "red flag" footnote:
+one failed gate = **REJECT**.
+
+## Quick start (no installs — Python 3.10+ stdlib only)
+
+```bash
+cp .env.example .env        # add your CoinGecko API key (optional but recommended)
+python3 -m longtail_radar context          # CoinGecko market context
+python3 -m longtail_radar scan             # scan newest Solana tokens
+python3 -m longtail_radar check <MINT>     # check one token
+python3 -m longtail_radar serve 8787       # web dashboard → http://127.0.0.1:8787
+python3 tests/test_gates.py                # smoke tests
+```
+
+Without a CoinGecko key the app still runs: it tries the public endpoints
+and, if they fail or rate-limit, falls back to **clearly labeled sample
+data** (`source: "sample"`, "SAMPLE DATA" banner). It never fabricates
+live numbers.
+
+## How Coingecko API is used
+
+CoinGecko is the market-context core — every scan and every token verdict is
+framed by it:
+
+| Endpoint | Used for |
+|---|---|
+| `GET /simple/price?ids=solana&vs_currencies=usd&include_24hr_change=true&include_market_cap=true&include_24hr_vol=true` | SOL price, 24h change, market cap, volume — the macro backdrop quoted in every explanation |
+| `GET /global` | Total crypto market cap, 24h volume, BTC dominance, active cryptocurrencies |
+| `GET /search/trending` | Trending coins — narrative/meta context next to the long-tail scan |
+| `GET /coins/{id}` | Coin detail (price, market cap, ATH, 7d change) via `coingecko.coin_detail()` |
+
+Authentication: `COINGECKO_API_KEY` from the environment, sent as
+`x-cg-demo-api-key` (Demo) or `x-cg-pro-api-key` (Analyst/Pro) — configurable
+via `COINGECKO_API_KEY_HEADER`, base URL via `COINGECKO_BASE_URL`. The key is
+**never** in the repo; see `.env.example`.
+
+**Attribution:** "Data by CoinGecko" is shown in the dashboard context card,
+in the page footer, and in every CLI report, wherever CoinGecko data appears.
+
+## Solana integration (read-only)
+
+- **DexScreener API** — newest Solana token profiles (scan candidates),
+  pair price / market cap / liquidity / 24h volume / pair age / DEX
+  (pump.fun bonding curve vs migrated pool).
+- **Public Solana RPC** (`api.mainnet-beta.solana.com`, fallback
+  `solana-rpc.publicnode.com`) — mint & freeze authority parsed directly
+  from the SPL mint account, top-holder concentration and bundle pattern
+  from `getTokenLargestAccounts`.
+- No wallet, no signing, no trading, no private keys anywhere.
+
+## Risk gates (one failure = REJECT)
+
+- 24h volume must be **0.2–1× market cap** (migrated) or **0.2–5×**
+  (pre-migration bonding curve). Above = wash/bot pattern; below = dead.
+- **Top-10 holders < 35%** (≥50% hard reject), largest holder ≤ 10%.
+- **Mint and freeze authority revoked.**
+- **Bundle reject:** 8+ of the top-20 holders with near-identical balances.
+- **Pair age ≥ 10 minutes** — younger pairs don't have judgeable data.
+- Holders < 1,000 → **NOTE** tier (observation), not a pass.
+
+Verdicts: `PASS` (all gates, still not a buy signal) · `NOTE` · `REJECT`,
+each with plain-language reasons plus position rules (max 1% of pool
+liquidity, stop-loss −25%, exit if not 2x in 4 hours, never hold a
+first-hour token overnight).
+
+## Architecture
+
+```
+longtail_radar/
+  coingecko.py   CoinGecko client (key from env, labeled sample fallback)
+  solana.py      DexScreener pairs + public RPC authorities/holders
+  gates.py       hard risk gates + plain-language explanations
+  agent.py       scan/check orchestration, CoinGecko-framed verdicts
+  server.py      stdlib web dashboard + JSON API (/api/context|scan|check)
+  __main__.py    CLI agent mode (context / scan / check / serve)
+  sample_data.py labeled illustrative data for offline/rate-limited mode
+tests/test_gates.py
+```
+
+## Honest limitations
+
+- Holder **count** is not available from DexScreener/RPC largest-accounts,
+  so live checks show it as unverified (NOTE) rather than guessing.
+- Top-holder percentages include pool/curve accounts where RPC returns them;
+  treat concentration as an upper bound.
+- Public RPC and keyless CoinGecko rate-limit; failures degrade to labeled
+  sample data, never silent invention.
+- Gates filter known failure patterns; they cannot make a long-tail token
+  safe. Most will still go to zero.
+
+## License
+
+MIT. Market data by [CoinGecko](https://www.coingecko.com).
