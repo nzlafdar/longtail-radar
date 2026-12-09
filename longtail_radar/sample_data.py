@@ -1,0 +1,43 @@
+"""Clearly-labeled sample data, used ONLY when live APIs are unavailable.
+
+Every payload built from here carries source="sample" so the UI and CLI can
+label it. Sample numbers are illustrative, never presented as live.
+"""
+
+SAMPLE_CONTEXT = {
+    "source": "sample",
+    "sol_price_usd": 0.0,
+    "sol_change_24h_pct": 0.0,
+    "global_market_cap_usd": 0.0,
+    "global_volume_24h_usd": 0.0,
+    "btc_dominance_pct": 0.0,
+    "trending": [],
+    "note": "SAMPLE DATA — CoinGecko unreachable or no API key configured. "
+            "Set COINGECKO_API_KEY in .env for live market context.",
+}
+
+SAMPLE_TOKENS = [
+    {
+        "mint": "SampleMint1111111111111111111111111111111",
+        "symbol": "SAMPLE", "name": "Sample Token (illustrative)",
+        "price_usd": 0.00042, "market_cap_usd": 42000.0,
+        "liquidity_usd": 9000.0, "volume_24h_usd": 18000.0,
+        "age_minutes": 95, "pre_migration": True,
+        "top10_pct": 28.5, "largest_holder_pct": 7.2,
+        "mint_authority": None, "freeze_authority": None,
+        "bundle_suspected": False, "holders": 640,
+        "source": "sample",
+    },
+    {
+        "mint": "SampleMint2222222222222222222222222222222",
+        "symbol": "WASHY", "name": "Washy Example (illustrative)",
+        "price_usd": 0.0011, "market_cap_usd": 110000.0,
+        "liquidity_usd": 12000.0, "volume_24h_usd": 900000.0,
+        "age_minutes": 40, "pre_migration": False,
+        "top10_pct": 61.0, "largest_holder_pct": 33.0,
+        "mint_authority": "SomeAuthority111111111111111111111111111",
+        "freeze_authority": None,
+        "bundle_suspected": True, "holders": 210,
+        "source": "sample",
+    },
+]
