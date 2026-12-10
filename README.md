@@ -29,8 +29,23 @@ python3 -m longtail_radar context          # CoinGecko market context
 python3 -m longtail_radar scan             # scan newest Solana tokens
 python3 -m longtail_radar check <MINT>     # check one token
 python3 -m longtail_radar serve 8787       # web dashboard → http://127.0.0.1:8787
-python3 tests/test_gates.py                # smoke tests
+python3 tests/test_gates.py                # gate tests
+python3 tests/test_solana_coingecko.py     # RPC parsing / 429 handling tests
 ```
+
+Example output (`context`, live CoinGecko data):
+
+```
+CoinGecko context (source: coingecko)
+  SOL $61.31 (+2.40% 24h)
+  Trending: SHRUB, BTC, STRK, QTC, STRN, LIT, ENA
+  Data by CoinGecko
+```
+
+Example verdict shape (`check <MINT>`): every token gets `PASS`, `NOTE`,
+or `REJECT` with the failed gates spelled out, e.g. a wash-trading reject:
+"24h volume is 4.2x market cap (band 0.2-1.0x) — wash-trading / bot
+pattern", framed by the CoinGecko SOL/global context above.
 
 Without a CoinGecko key the app still runs: it tries the public endpoints
 and, if they fail or rate-limit, falls back to **clearly labeled sample
@@ -94,7 +109,8 @@ longtail_radar/
   server.py      stdlib web dashboard + JSON API (/api/context|scan|check)
   __main__.py    CLI agent mode (context / scan / check / serve)
   sample_data.py labeled illustrative data for offline/rate-limited mode
-tests/test_gates.py
+tests/test_gates.py             gate verdicts
+tests/test_solana_coingecko.py  mint parsing, bundle detection, 429 retry
 ```
 
 ## Honest limitations
@@ -103,8 +119,11 @@ tests/test_gates.py
   so live checks show it as unverified (NOTE) rather than guessing.
 - Top-holder percentages include pool/curve accounts where RPC returns them;
   treat concentration as an upper bound.
-- Public RPC and keyless CoinGecko rate-limit; failures degrade to labeled
-  sample data, never silent invention.
+- Public RPC, DexScreener, and keyless CoinGecko rate-limit (HTTP 429).
+  Retries honor `Retry-After` (capped) with exponential backoff; if only
+  some CoinGecko endpoints fail, the live values that did return are kept
+  and the missing ones stay null with a "partial context" note. Total
+  failure degrades to labeled sample data, never silent invention.
 - Gates filter known failure patterns; they cannot make a long-tail token
   safe. Most will still go to zero.
 

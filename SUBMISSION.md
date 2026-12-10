@@ -27,10 +27,10 @@ clearly labeled sample data instead of inventing numbers.
 **Tech stack:** Python 3 stdlib only (zero installs), CoinGecko API,
 DexScreener API, public Solana JSON-RPC, stdlib HTTP dashboard + CLI agent.
 
-**Links (fill before submitting):**
-- Live demo: <HOSTED_URL or repo>
-- GitHub repo (public): <GITHUB_URL>
-- Demo video (≤3 min): <VIDEO_URL>
+**Links:**
+- Live demo: repo (run `python3 -m longtail_radar serve 8787`)
+- GitHub repo (public): https://github.com/nzlafdar/longtail-radar
+- Demo video (1:53): https://x.com/rdfaa22/status/2130817173312680419
 
 **How Coingecko API is used:** see README section "How Coingecko API is
 used" — `/simple/price`, `/global`, `/search/trending`, `/coins/{id}`;
