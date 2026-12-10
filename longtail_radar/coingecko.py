@@ -13,6 +13,7 @@ numbers. The API key is read from the environment only — never from the repo.
 """
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 
@@ -37,10 +38,25 @@ def _base():
                           "https://api.coingecko.com/api/v3").rstrip("/")
 
 
-def _get(path):
-    req = urllib.request.Request(_base() + path, headers=_headers())
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+def _get(path, retries=2):
+    """GET with one polite retry on HTTP 429 (honors Retry-After, capped)."""
+    last = None
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(_base() + path, headers=_headers())
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code != 429 or attempt == retries - 1:
+                raise
+            retry_after = (e.headers or {}).get("Retry-After")
+            try:
+                wait = min(float(retry_after), 20.0)
+            except (TypeError, ValueError):
+                wait = 5.0
+            time.sleep(wait)
+    raise last  # pragma: no cover - loop always returns or raises
 
 
 def market_context():
@@ -49,15 +65,31 @@ def market_context():
     Returns dict with source="coingecko" on success, source="sample"
     (with an explanatory note) on any failure.
     """
-    try:
-        price = _get("/simple/price?ids=solana&vs_currencies=usd"
-                     "&include_24hr_change=true&include_market_cap=true"
-                     "&include_24hr_vol=true")
-        glob = _get("/global")
-        trending = _get("/search/trending")
-    except Exception as e:  # noqa: BLE001 - degrade honestly, label sample
+    # Fetch each piece independently: one rate-limited endpoint should not
+    # throw away the live data the others returned. Only when every call
+    # fails do we degrade to labeled sample data.
+    price, glob, trending, errors = {}, {}, {}, []
+    for name, path in (
+            ("price", "/simple/price?ids=solana&vs_currencies=usd"
+                      "&include_24hr_change=true&include_market_cap=true"
+                      "&include_24hr_vol=true"),
+            ("global", "/global"),
+            ("trending", "/search/trending")):
+        try:
+            result = _get(path)
+        except Exception as e:  # noqa: BLE001 - degrade honestly per piece
+            errors.append(f"{name}: {e}")
+        else:
+            if name == "price":
+                price = result
+            elif name == "global":
+                glob = result
+            else:
+                trending = result
+    if len(errors) == 3:
         ctx = dict(SAMPLE_CONTEXT)
-        ctx["note"] = (f"SAMPLE DATA — CoinGecko request failed ({e}). "
+        ctx["note"] = ("SAMPLE DATA — CoinGecko requests failed "
+                       f"({'; '.join(errors)}). "
                        "Set COINGECKO_API_KEY in .env for live context.")
         return ctx
     sol = price.get("solana", {})
@@ -79,6 +111,10 @@ def market_context():
         "active_cryptocurrencies": data.get("active_cryptocurrencies"),
         "trending": coins,
         "attribution": "Data by CoinGecko",
+        # Present only when some endpoints failed: live values above are
+        # real, missing ones are null — never filled from sample data.
+        **({"note": "Partial live context — failed: " + "; ".join(errors)}
+           if errors else {}),
     }
 
 

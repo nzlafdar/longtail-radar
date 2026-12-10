@@ -7,7 +7,9 @@ Sources (all public):
 """
 import base64
 import json
+import random
 import time
+import urllib.error
 import urllib.request
 
 UA = {"User-Agent": "Mozilla/5.0 (LongTailRadar/1.0)"}
@@ -29,6 +31,26 @@ def _b58encode(data: bytes) -> str:
     return "1" * pad + out
 
 
+def _retry_wait(error, attempt):
+    """Seconds to wait before retrying, or None if retrying is pointless.
+
+    DexScreener rate-limits hard (HTTP 429) during scans. Honor its
+    Retry-After header when present (capped so a scan never stalls),
+    otherwise exponential backoff with jitter. Other 4xx errors will not
+    fix themselves, so they fail fast instead of burning the retry budget.
+    """
+    if isinstance(error, urllib.error.HTTPError):
+        if error.code == 429:
+            retry_after = (error.headers or {}).get("Retry-After")
+            try:
+                return min(float(retry_after), 30.0)
+            except (TypeError, ValueError):
+                pass  # fall through to backoff
+        elif 400 <= error.code < 500:
+            return None
+    return min(2 ** attempt * 2, 30) + random.uniform(0, 1)
+
+
 def _fetch(url, retries=3):
     last = None
     for attempt in range(retries):
@@ -38,7 +60,12 @@ def _fetch(url, retries=3):
                 return json.loads(resp.read().decode("utf-8"))
         except Exception as e:  # noqa: BLE001 - 429s are common; back off
             last = e
-            time.sleep(2 * (attempt + 1))
+            if attempt == retries - 1:
+                break
+            wait = _retry_wait(e, attempt)
+            if wait is None:
+                break
+            time.sleep(wait)
     raise last
 
 
