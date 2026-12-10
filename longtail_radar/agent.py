@@ -3,6 +3,16 @@ from . import coingecko, gates, solana
 from .sample_data import SAMPLE_TOKENS
 
 
+def summarize(results):
+    """Verdict tally for a scan — judges/users see the shape at a glance."""
+    counts = {"PASS": 0, "NOTE": 0, "REJECT": 0}
+    for r in results:
+        counts[r["verdict"]["verdict"]] = counts.get(r["verdict"]["verdict"], 0) + 1
+    return {"total": len(results), **counts,
+            "sample_tokens": sum(1 for r in results
+                                 if r["token"].get("source") == "sample")}
+
+
 def scan(limit=8):
     """Scan newest Solana tokens, enrich with CoinGecko context, judge each.
 
@@ -31,7 +41,8 @@ def scan(limit=8):
                         "explanation": gates.explain(t, v, context)})
     order = {"PASS": 0, "NOTE": 1, "REJECT": 2}
     results.sort(key=lambda r: order[r["verdict"]["verdict"]])
-    return {"context": context, "results": results, "errors": errors,
+    return {"context": context, "summary": summarize(results),
+            "results": results, "errors": errors,
             "attribution": "Market data by CoinGecko · Pairs by DexScreener · "
                            "On-chain data via public Solana RPC"}
 

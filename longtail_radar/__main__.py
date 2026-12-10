@@ -54,6 +54,10 @@ def main(argv=None):
             print(json.dumps(r, indent=2, default=str))
         else:
             _print_context(r["context"])
+            s = r["summary"]
+            print(f"\nScan summary: {s['total']} tokens — "
+                  f"{s['PASS']} PASS · {s['NOTE']} NOTE · {s['REJECT']} REJECT"
+                  + (f" ({s['sample_tokens']} sample)" if s["sample_tokens"] else ""))
             for item in r["results"]:
                 print("\n" + item["explanation"])
             for e in r["errors"]:
