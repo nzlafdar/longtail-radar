@@ -10,7 +10,9 @@ from longtail_radar.sample_data import SAMPLE_TOKENS  # noqa: E402
 CLEAN = {"symbol": "OK", "market_cap_usd": 100000, "volume_24h_usd": 50000,
          "pre_migration": False, "top10_pct": 20.0, "largest_holder_pct": 5.0,
          "mint_authority": None, "freeze_authority": None,
-         "bundle_suspected": False, "age_minutes": 120, "holders": 2500}
+         "bundle_suspected": False, "age_minutes": 120, "holders": 2500,
+         "liquidity_usd": 20000, "price_change_24h_pct": 80.0,
+         "buys_1h": 120, "sells_1h": 70}
 
 
 def test_clean_passes():
@@ -41,10 +43,109 @@ def test_young_and_few_holders():
     assert gates.evaluate(dict(CLEAN, holders=300))["verdict"] == "NOTE"
 
 
+def test_unverified_age_or_holders_never_passes():
+    # Fail closed: missing data caps the verdict at NOTE, never PASS.
+    for field in ("age_minutes", "holders", "largest_holder_pct"):
+        v = gates.evaluate(dict(CLEAN, **{field: None}))
+        assert v["verdict"] == "NOTE", (field, v)
+        assert any("unverified" in n for n in v["notes"])
+
+
+def test_thin_liquidity_rejected():
+    v = gates.evaluate(dict(CLEAN, liquidity_usd=900))
+    assert v["verdict"] == "REJECT" and any("liquidity" in r for r in v["reasons"])
+
+
+def test_unverified_liquidity_or_bundle_never_passes():
+    for field in ("liquidity_usd", "bundle_suspected", "top10_pct"):
+        v = gates.evaluate(dict(CLEAN, **{field: None}))
+        assert v["verdict"] == "NOTE", (field, v)
+        assert any("unverified" in n for n in v["notes"])
+
+
+def test_late_entry_rise_rejected_migrated_only():
+    v = gates.evaluate(dict(CLEAN, price_change_24h_pct=450.0))
+    assert v["verdict"] == "REJECT" and any("late entry" in r for r in v["reasons"])
+    # Exactly +300% is not over the limit; pre-migration curve is exempt.
+    assert gates.evaluate(dict(CLEAN, price_change_24h_pct=300.0))["verdict"] == "PASS"
+    assert gates.evaluate(dict(CLEAN, pre_migration=True,
+                               price_change_24h_pct=900.0))["verdict"] == "PASS"
+
+
+def test_unverified_rise_never_passes_migrated():
+    v = gates.evaluate(dict(CLEAN, price_change_24h_pct=None))
+    assert v["verdict"] == "NOTE"
+    assert any("price change unverified" in n for n in v["notes"])
+
+
+def test_sell_pressure_dominating_rejected():
+    v = gates.evaluate(dict(CLEAN, buys_1h=30, sells_1h=55))
+    assert v["verdict"] == "REJECT" and any("Sell pressure" in r for r in v["reasons"])
+    # Equal buys/sells is not distribution; thin sample only caps at NOTE.
+    assert gates.evaluate(dict(CLEAN, buys_1h=40, sells_1h=40))["verdict"] == "PASS"
+    assert gates.evaluate(dict(CLEAN, buys_1h=3, sells_1h=9))["verdict"] == "NOTE"
+
+
+def test_unverified_buy_sell_never_passes():
+    for field in ("buys_1h", "sells_1h"):
+        v = gates.evaluate(dict(CLEAN, **{field: None}))
+        assert v["verdict"] == "NOTE", (field, v)
+        assert any("buy/sell pressure unverified" in n for n in v["notes"])
+
+
+def test_parse_txns_from_dexscreener_pair():
+    from longtail_radar import solana
+    pair = {"txns": {"h1": {"buys": 64, "sells": 40}, "h24": {"buys": 9, "sells": 9}}}
+    assert solana.parse_txns(pair) == {"buys_1h": 64, "sells_1h": 40}
+    assert solana.parse_txns({}) == {"buys_1h": None, "sells_1h": None}
+    assert solana.parse_txns({"txns": {"h1": {"buys": "x"}}}) == {
+        "buys_1h": None, "sells_1h": None}
+
+
 def test_sample_tokens_labeled_and_judged():
     assert all(t["source"] == "sample" for t in SAMPLE_TOKENS)
     verdicts = [gates.evaluate(t)["verdict"] for t in SAMPLE_TOKENS]
     assert verdicts == ["NOTE", "REJECT"]
+
+
+def test_scan_summary_counts_verdicts_and_samples():
+    from longtail_radar import agent
+    results = [{"token": t, "verdict": gates.evaluate(t)} for t in SAMPLE_TOKENS]
+    results.append({"token": dict(CLEAN, source="live"),
+                    "verdict": gates.evaluate(CLEAN)})
+    s = agent.summarize(results)
+    assert s == {"total": 3, "PASS": 1, "NOTE": 1, "REJECT": 1,
+                 "sample_tokens": 2}
+
+
+def test_unchecked_authority_never_passes():
+    # None = verified revoked; missing key = never checked -> NOTE.
+    for field in ("mint_authority", "freeze_authority"):
+        t = {k: v for k, v in CLEAN.items() if k != field}
+        v = gates.evaluate(t)
+        assert v["verdict"] == "NOTE", (field, v)
+        assert any("unverified" in n for n in v["notes"])
+    assert gates.evaluate(CLEAN)["verdict"] == "PASS"  # None stays revoked
+
+
+def test_unverified_mcap_or_volume_never_passes_or_false_rejects():
+    # Missing DexScreener data = NOTE (fail closed), not "dead" REJECT;
+    # verified zero volume is still a dead-token REJECT.
+    for field in ("market_cap_usd", "volume_24h_usd"):
+        v = gates.evaluate(dict(CLEAN, **{field: None}))
+        assert v["verdict"] == "NOTE", (field, v)
+        assert any("unverified" in n for n in v["notes"])
+    assert gates.evaluate(dict(CLEAN, volume_24h_usd=0))["verdict"] == "REJECT"
+
+
+def load_tests(loader, tests, pattern):
+    """Make plain test_* functions discoverable by `python3 -m unittest`."""
+    import unittest
+    suite = unittest.TestSuite()
+    for name, fn in sorted(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            suite.addTest(unittest.FunctionTestCase(fn, description=name))
+    return suite
 
 
 if __name__ == "__main__":
