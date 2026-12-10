@@ -138,6 +138,42 @@ def test_unverified_mcap_or_volume_never_passes_or_false_rejects():
     assert gates.evaluate(dict(CLEAN, volume_24h_usd=0))["verdict"] == "REJECT"
 
 
+def test_invalid_numeric_values_never_pass():
+    # NaN comparisons are all False, so NaN used to slip through every gate
+    # to a PASS (and json.loads accepts bare NaN/Infinity from an API).
+    # Non-finite, non-numeric, and bool values are unverified -> NOTE.
+    fields = ("market_cap_usd", "volume_24h_usd", "top10_pct",
+              "largest_holder_pct", "liquidity_usd", "age_minutes",
+              "price_change_24h_pct", "buys_1h", "sells_1h", "holders")
+    for field in fields:
+        for bad in (float("nan"), float("inf"), float("-inf"), "123", True):
+            v = gates.evaluate(dict(CLEAN, **{field: bad}))
+            assert v["verdict"] == "NOTE", (field, bad, v)
+    assert gates.evaluate(CLEAN)["verdict"] == "PASS"  # real numbers unaffected
+
+
+def test_impossible_negative_values_never_pass():
+    # Negative percentages/counts are impossible data, not clean data.
+    for field in ("top10_pct", "largest_holder_pct", "buys_1h",
+                  "sells_1h", "holders"):
+        v = gates.evaluate(dict(CLEAN, **{field: -5}))
+        assert v["verdict"] == "NOTE", (field, v)
+    # Negatives that already rejected still reject (no gate softened).
+    assert gates.evaluate(dict(CLEAN, liquidity_usd=-1))["verdict"] == "REJECT"
+    assert gates.evaluate(dict(CLEAN, age_minutes=-1))["verdict"] == "REJECT"
+    assert gates.evaluate(dict(CLEAN, market_cap_usd=-1))["verdict"] == "REJECT"
+
+
+def test_empty_authority_is_not_verified_revoked():
+    # Only None (parsed from the mint account) means revoked; "" / False
+    # used to read as revoked and PASS.
+    for field in ("mint_authority", "freeze_authority"):
+        for bad in ("", False, 0):
+            v = gates.evaluate(dict(CLEAN, **{field: bad}))
+            assert v["verdict"] == "NOTE", (field, bad, v)
+            assert any("unverified" in n for n in v["notes"])
+
+
 def load_tests(loader, tests, pattern):
     """Make plain test_* functions discoverable by `python3 -m unittest`."""
     import unittest
