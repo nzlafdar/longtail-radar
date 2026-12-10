@@ -26,6 +26,7 @@ SAMPLE_TOKENS = [
         "top10_pct": 28.5, "largest_holder_pct": 7.2,
         "mint_authority": None, "freeze_authority": None,
         "bundle_suspected": False, "holders": 640,
+        "buys_1h": 64, "sells_1h": 40,
         "source": "sample",
     },
     {
@@ -38,6 +39,7 @@ SAMPLE_TOKENS = [
         "mint_authority": "SomeAuthority111111111111111111111111111",
         "freeze_authority": None,
         "bundle_suspected": True, "holders": 210,
+        "buys_1h": 30, "sells_1h": 55,
         "source": "sample",
     },
 ]

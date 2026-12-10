@@ -114,7 +114,7 @@ def top_holders(mint, supply_raw):
     amounts = [int(a["amount"]) for a in accounts if a.get("amount")]
     if not amounts or not supply_raw:
         return {"top10_pct": None, "largest_holder_pct": None,
-                "bundle_suspected": False}
+                "bundle_suspected": None}  # None = unverified, not clean
     pcts = [a / supply_raw * 100 for a in amounts]
     # Bundle: 8+ of top-20 with near-identical balances (within 2%).
     bundle = False
@@ -141,6 +141,14 @@ def dex_pair(mint):
     return pairs[0]
 
 
+def parse_txns(pair):
+    """1h buy/sell counts from a DexScreener pair (None = unverified)."""
+    h1 = (pair.get("txns") or {}).get("h1") or {}
+    buys, sells = h1.get("buys"), h1.get("sells")
+    return {"buys_1h": buys if isinstance(buys, int) else None,
+            "sells_1h": sells if isinstance(sells, int) else None}
+
+
 def check_token(mint):
     """Full read-only check: DexScreener pair + RPC authorities/holders."""
     t = {"mint": mint, "source": "dexscreener+solana-rpc"}
@@ -164,6 +172,7 @@ def check_token(mint):
             "pre_migration": pair.get("dexId") == "pumpfun",
             "dex": pair.get("dexId"),
             "pair_url": pair.get("url"),
+            **parse_txns(pair),
         })
     auth = mint_authorities(mint)
     t.update({k: auth[k] for k in ("mint_authority", "freeze_authority")})
@@ -171,7 +180,7 @@ def check_token(mint):
         t.update(top_holders(mint, auth["supply_raw"]))
     except Exception:  # noqa: BLE001 - unverified, gates will note it
         t.update({"top10_pct": None, "largest_holder_pct": None,
-                  "bundle_suspected": False})
+                  "bundle_suspected": None})
     t.setdefault("holders", None)  # not available from these endpoints
     return t
 
