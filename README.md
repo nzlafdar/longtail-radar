@@ -29,8 +29,7 @@ python3 -m longtail_radar context          # CoinGecko market context
 python3 -m longtail_radar scan             # scan newest Solana tokens
 python3 -m longtail_radar check <MINT>     # check one token
 python3 -m longtail_radar serve 8787       # web dashboard → http://127.0.0.1:8787
-python3 tests/test_gates.py                # gate tests
-python3 tests/test_solana_coingecko.py     # RPC parsing / 429 handling tests
+python3 -m unittest discover -s tests -v   # all offline tests (gates, RPC parsing, 429 handling)
 ```
 
 Example output (`context`, live CoinGecko data):
@@ -75,7 +74,7 @@ in the page footer, and in every CLI report, wherever CoinGecko data appears.
 ## Solana integration (read-only)
 
 - **DexScreener API** — newest Solana token profiles (scan candidates),
-  pair price / market cap / liquidity / 24h volume / pair age / DEX
+  pair price / market cap / liquidity / 24h volume / 1h buy-sell counts / pair age / DEX
   (pump.fun bonding curve vs migrated pool).
 - **Public Solana RPC** (`api.mainnet-beta.solana.com`, fallback
   `solana-rpc.publicnode.com`) — mint & freeze authority parsed directly
@@ -90,8 +89,20 @@ in the page footer, and in every CLI report, wherever CoinGecko data appears.
 - **Top-10 holders < 35%** (≥50% hard reject), largest holder ≤ 10%.
 - **Mint and freeze authority revoked.**
 - **Bundle reject:** 8+ of the top-20 holders with near-identical balances.
+- **Pool liquidity ≥ $5,000** — thinner pools cannot be exited cleanly.
+- **Not already up >+300% in 24h** (migrated tokens; pre-migration curve exempt) — late entries are where early buyers sell into you.
+- **No live distribution:** 1h sells outnumbering buys (≥20 trades) = REJECT — holders exiting into late buyers.
 - **Pair age ≥ 10 minutes** — younger pairs don't have judgeable data.
 - Holders < 1,000 → **NOTE** tier (observation), not a pass.
+- **Fail closed:** unverified mint/freeze authority (never checked ≠
+  verified revoked), pair age, holder count, largest-holder
+  share, bundle pattern, pool liquidity, 1h buy/sell pressure, or (migrated) 24h price change caps the verdict at NOTE — missing data never produces a PASS.
+  Invalid numbers count as unverified too: NaN/Infinity (which Python's
+  `json.loads` accepts from an API, and whose comparisons are all False),
+  strings, bools, and impossible negatives (e.g. `top10_pct: -5`) cap at
+  NOTE instead of slipping through their gate.
+  (Live DexScreener/RPC cannot read holder count, so live checks top
+  out at NOTE until that data exists.)
 
 Verdicts: `PASS` (all gates, still not a buy signal) · `NOTE` · `REJECT`,
 each with plain-language reasons plus position rules (max 1% of pool
