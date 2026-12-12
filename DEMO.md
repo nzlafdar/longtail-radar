@@ -1,5 +1,12 @@
 # Demo video script (max 3 minutes)
 
+Status: recorded and posted — `demo/longtail-radar-demo.mp4`, 1:53,
+public link https://x.com/rdfaa22/status/2130817173312680419 (also in
+SUBMISSION.md). Script below is the original shot list; its section
+timings are targets summing to 2:45, while the recorded cut is 1:53,
+so they are not the final video's timestamps. Re-record only if
+numbers must be refreshed.
+
 Record screen + voice. Indonesian narration, English captions (burn in or
 upload captions). Keep total ≤ 2:45.
 

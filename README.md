@@ -25,6 +25,7 @@ one failed gate = **REJECT**.
 
 ```bash
 cp .env.example .env        # add your CoinGecko API key (optional but recommended)
+                            # .env is auto-loaded at startup; real env vars win
 python3 -m longtail_radar context          # CoinGecko market context
 python3 -m longtail_radar scan             # scan newest Solana tokens
 python3 -m longtail_radar check <MINT>     # check one token
@@ -49,9 +50,18 @@ pattern", framed by the CoinGecko SOL/global context above.
 Without a CoinGecko key the app still runs: it tries the public endpoints
 and, if they fail or rate-limit, falls back to **clearly labeled sample
 data** (`source: "sample"`, "SAMPLE DATA" banner). It never fabricates
-live numbers.
+live numbers. For a deterministic offline demo, add `--sample` to
+`context`/`scan`/`check` (or set `LONGTAIL_SAMPLE=1`): labeled SAMPLE
+data, no network calls, same output every run. Example outputs above are
+a dated live snapshot; live runs print live numbers.
 
-## How Coingecko API is used
+Optional environment overrides (same names as the companion Analytics
+app, so one `.env` works for both): `SOLANA_RPC_URL` points the Solana
+RPC checks at your own endpoint, tried first with the public endpoints
+kept as fallback; `PORT` sets the dashboard port when `serve` is run
+without a port argument (an explicit `serve <port>` argument wins).
+
+## How CoinGecko API is used
 
 CoinGecko is the market-context core — every scan and every token verdict is
 framed by it:
@@ -65,7 +75,10 @@ framed by it:
 
 Authentication: `COINGECKO_API_KEY` from the environment, sent as
 `x-cg-demo-api-key` (Demo) or `x-cg-pro-api-key` (Analyst/Pro) — configurable
-via `COINGECKO_API_KEY_HEADER`, base URL via `COINGECKO_BASE_URL`. The key is
+via `COINGECKO_API_KEY_HEADER`, base URL via `COINGECKO_BASE_URL`. Header
+and base URL are a pair — Demo uses `x-cg-demo-api-key` +
+`https://api.coingecko.com/api/v3`, Analyst/Pro uses `x-cg-pro-api-key` +
+`https://pro-api.coingecko.com/api/v3`; changing only one fails auth. The key is
 **never** in the repo; see `.env.example`.
 
 **Attribution:** "Data by CoinGecko" is shown in the dashboard context card,
@@ -86,7 +99,7 @@ in the page footer, and in every CLI report, wherever CoinGecko data appears.
 
 - 24h volume must be **0.2–1× market cap** (migrated) or **0.2–5×**
   (pre-migration bonding curve). Above = wash/bot pattern; below = dead.
-- **Top-10 holders < 35%** (≥50% hard reject), largest holder ≤ 10%.
+- **Top-10 holders < 35%**, largest holder ≤ 10%.
 - **Mint and freeze authority revoked.**
 - **Bundle reject:** 8+ of the top-20 holders with near-identical balances.
 - **Pool liquidity ≥ $5,000** — thinner pools cannot be exited cleanly.
@@ -100,7 +113,10 @@ in the page footer, and in every CLI report, wherever CoinGecko data appears.
   Invalid numbers count as unverified too: NaN/Infinity (which Python's
   `json.loads` accepts from an API, and whose comparisons are all False),
   strings, bools, and impossible negatives (e.g. `top10_pct: -5`) cap at
-  NOTE instead of slipping through their gate.
+  NOTE instead of slipping through their gate. The mint account itself is
+  validated before parsing (SPL Token / Token-2022 owner, initialized,
+  COption tags 0/1 only), so a token account or other wrong address can
+  never read as "authority verified revoked".
   (Live DexScreener/RPC cannot read holder count, so live checks top
   out at NOTE until that data exists.)
 
@@ -122,6 +138,7 @@ longtail_radar/
   sample_data.py labeled illustrative data for offline/rate-limited mode
 tests/test_gates.py             gate verdicts
 tests/test_solana_coingecko.py  mint parsing, bundle detection, 429 retry
+tests/test_cli.py               CLI argument validation (fail-fast, offline)
 ```
 
 ## Honest limitations

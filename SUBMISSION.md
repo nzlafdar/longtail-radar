@@ -1,4 +1,15 @@
-# Superteam Earn submission draft — Long Tail: AI Agents with Coingecko Data
+# Superteam Earn submission — Long Tail: AI Agents with Coingecko Data
+
+**Status:** Submitted 10 Dec 2026 (submission #352). Deadline for edits:
+15 Dec 2026 23:59 UTC; results 22 Dec 2026.
+
+**Pre-deadline checklist:**
+- [ ] Push the latest local commits (gate-hardening work done after the
+      original submission) to the public repo below — push is currently
+      blocked on this machine (no `gh` login / no remote configured)
+- [ ] If any link changes, update it here and via Edit Submission on
+      Superteam before the deadline
+- [ ] Wallet on Superteam profile = new wallet (never the drained one)
 
 **Title:** LongTail Radar — Solana long-tail risk agent with CoinGecko context
 
@@ -18,8 +29,9 @@ reason, not a footnote.
 
 CoinGecko data is the core context layer: every scan and verdict is framed
 by SOL price/24h change, global market cap and volume, BTC dominance, and
-trending coins from the CoinGecko API (key via environment, Demo or
-Analyst/Pro header). Solana integration is read-only: DexScreener pairs plus
+trending coins from the CoinGecko API (key via environment; Demo vs
+Analyst/Pro needs both the header and the base URL changed together —
+see README). Solana integration is read-only: DexScreener pairs plus
 public RPC mint/freeze authority and top-holder analysis. No wallet, no
 trading, no keys in the repo. If APIs rate-limit, the app degrades to
 clearly labeled sample data instead of inventing numbers.
@@ -28,11 +40,11 @@ clearly labeled sample data instead of inventing numbers.
 DexScreener API, public Solana JSON-RPC, stdlib HTTP dashboard + CLI agent.
 
 **Links:**
-- Live demo: repo (run `python3 -m longtail_radar serve 8787`)
+- Run locally from the repo: `python3 -m longtail_radar serve 8787` (no hosted live demo)
 - GitHub repo (public): https://github.com/nzlafdar/longtail-radar
 - Demo video (1:53): https://x.com/rdfaa22/status/2130817173312680419
 
-**How Coingecko API is used:** see README section "How Coingecko API is
+**How CoinGecko API is used:** see README section "How CoinGecko API is
 used" — `/simple/price`, `/global`, `/search/trending`, `/coins/{id}`;
 attribution "Data by CoinGecko" shown wherever the data appears.
 
