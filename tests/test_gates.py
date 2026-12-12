@@ -174,6 +174,16 @@ def test_empty_authority_is_not_verified_revoked():
             assert any("unverified" in n for n in v["notes"])
 
 
+def test_explain_sol_context_validation():
+    v = gates.evaluate(CLEAN)
+    for bad in ("150", float("nan"), float("inf"), -5, True, None, 0):
+        out = gates.explain(CLEAN, v, {"sol_price_usd": bad})
+        assert "CoinGecko context unavailable" in out, bad
+        assert "$nan" not in out and "$inf" not in out
+    out = gates.explain(CLEAN, v, {"sol_price_usd": 150.0})
+    assert "SOL is $150.00 (CoinGecko)" in out
+
+
 def load_tests(loader, tests, pattern):
     """Make plain test_* functions discoverable by `python3 -m unittest`."""
     import unittest
