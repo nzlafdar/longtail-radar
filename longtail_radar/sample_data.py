@@ -3,6 +3,23 @@
 Every payload built from here carries source="sample" so the UI and CLI can
 label it. Sample numbers are illustrative, never presented as live.
 """
+import os
+
+
+def sample_mode(flag=False):
+    """Deterministic sample mode: --sample flag or LONGTAIL_SAMPLE=1."""
+    return bool(flag) or os.environ.get(
+        "LONGTAIL_SAMPLE", "").strip().lower() in ("1", "true", "yes")
+
+
+def sample_context():
+    ctx = dict(SAMPLE_CONTEXT)
+    ctx["trending"] = list(SAMPLE_CONTEXT["trending"])
+    ctx["note"] = ("SAMPLE DATA — deterministic sample mode "
+                   "(--sample / LONGTAIL_SAMPLE=1), no network calls. "
+                   "Not live numbers.")
+    return ctx
+
 
 SAMPLE_CONTEXT = {
     "source": "sample",
@@ -18,7 +35,7 @@ SAMPLE_CONTEXT = {
 
 SAMPLE_TOKENS = [
     {
-        "mint": "SampleMint1111111111111111111111111111111",
+        "mint": "Samp1eMint1111111111111111111111111111111",
         "symbol": "SAMPLE", "name": "Sample Token (illustrative)",
         "price_usd": 0.00042, "market_cap_usd": 42000.0,
         "liquidity_usd": 9000.0, "volume_24h_usd": 18000.0,
@@ -30,7 +47,7 @@ SAMPLE_TOKENS = [
         "source": "sample",
     },
     {
-        "mint": "SampleMint2222222222222222222222222222222",
+        "mint": "Samp1eMint2222222222222222222222222222222",
         "symbol": "WASHY", "name": "Washy Example (illustrative)",
         "price_usd": 0.0011, "market_cap_usd": 110000.0,
         "liquidity_usd": 12000.0, "volume_24h_usd": 900000.0,

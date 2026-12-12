@@ -110,8 +110,11 @@ def evaluate(t):
     age = _num(t.get("age_minutes"))
     if age is None:
         notes.append("Pair age unverified — note tier, not a pass.")
+    elif age < 0:
+        reasons.append("Pair creation time is in the future — data "
+                       "unverified, not a pass.")
     elif age < MIN_AGE_MINUTES:
-        reasons.append(f"Pair is only {age:.0f} min old (minimum 10 min) — "
+        reasons.append(f"Pair is only {age:.1f} min old (minimum 10 min) — "
                        "not enough data to judge.")
     # Late-entry gate (migrated only; pre-migration curve exempt by
     # calibration): price_change_24h_pct was fetched but never gated, so a
@@ -156,7 +159,7 @@ def evaluate(t):
 
 def explain(t, verdict, context):
     """Plain-language explanation, grounded in CoinGecko market context."""
-    sol = context.get("sol_price_usd")
+    sol = _num(context.get("sol_price_usd"), nonnegative=True)
     ctx = (f"SOL is ${sol:,.2f} (CoinGecko)" if sol else
            "CoinGecko context unavailable (sample mode)")
     head = {"PASS": "Passes every hard gate — worth watching, not a buy signal.",

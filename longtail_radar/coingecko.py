@@ -13,58 +13,99 @@ numbers. The API key is read from the environment only — never from the repo.
 """
 import json
 import os
+import random
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
-from .sample_data import SAMPLE_CONTEXT
+from . import clean_text, read_json_capped, retry_after_wait
+from .sample_data import SAMPLE_CONTEXT, sample_context, sample_mode
 
 UA = {"User-Agent": "LongTailRadar/1.0 (+https://www.coingecko.com)"}
 TIMEOUT = 15
+
+
+
+_ALLOWED_BASE_HOSTS = frozenset({"api.coingecko.com", "pro-api.coingecko.com"})
+_ALLOWED_KEY_HEADERS = frozenset({"x-cg-demo-api-key", "x-cg-pro-api-key"})
+
+
+def _validated_base():
+    """Base URL allowed to receive the API key: https CoinGecko only.
+
+    Anything else (http, foreign host, userinfo, odd port) is a config
+    error raised before any request, so the key can never be sent to
+    an attacker host via a planted .env or a typo.
+    """
+    raw = os.environ.get("COINGECKO_BASE_URL",
+                         "https://api.coingecko.com/api/v3").strip().rstrip("/")
+    parts = urllib.parse.urlsplit(raw)
+    if (parts.scheme != "https" or parts.hostname not in _ALLOWED_BASE_HOSTS
+            or parts.username or parts.password
+            or parts.port not in (None, 443)):
+        raise ValueError(
+            "COINGECKO_BASE_URL must be https://api.coingecko.com/... or "
+            "https://pro-api.coingecko.com/...; refusing to send the API "
+            f"key to {raw!r}")
+    return raw
+
+
+def _key_header():
+    """Allowlisted key header name; anything else falls back to demo."""
+    header = os.environ.get("COINGECKO_API_KEY_HEADER",
+                            "x-cg-demo-api-key").strip()
+    return header if header in _ALLOWED_KEY_HEADERS else "x-cg-demo-api-key"
 
 
 def _headers():
     h = dict(UA)
     key = os.environ.get("COINGECKO_API_KEY", "").strip()
     if key:
-        header = os.environ.get("COINGECKO_API_KEY_HEADER",
-                                "x-cg-demo-api-key").strip()
-        h[header] = key
+        h[_key_header()] = key
     return h
 
 
 def _base():
-    return os.environ.get("COINGECKO_BASE_URL",
-                          "https://api.coingecko.com/api/v3").rstrip("/")
+    return _validated_base()
 
 
 def _get(path, retries=2):
-    """GET with one polite retry on HTTP 429 (honors Retry-After, capped)."""
+    """GET with one polite retry on transient failures only.
+
+    429 honors Retry-After (clamped, never crashes sleep); 5xx and
+    network/timeout blips get one jittered backoff. Other 4xx (bad key,
+    bad path) fail fast — retrying cannot fix them.
+    """
     last = None
     for attempt in range(retries):
         try:
             req = urllib.request.Request(_base() + path, headers=_headers())
             with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+                return read_json_capped(resp)
         except urllib.error.HTTPError as e:
             last = e
-            if e.code != 429 or attempt == retries - 1:
+            if attempt == retries - 1 or not (e.code == 429 or e.code >= 500):
                 raise
-            retry_after = (e.headers or {}).get("Retry-After")
-            try:
-                wait = min(float(retry_after), 20.0)
-            except (TypeError, ValueError):
-                wait = 5.0
+            wait = (retry_after_wait(e.headers) if e.code == 429
+                    else 2.0 + random.uniform(0, 2))
             time.sleep(wait)
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            last = e
+            if attempt == retries - 1:
+                raise
+            time.sleep(2.0 + random.uniform(0, 2))
     raise last  # pragma: no cover - loop always returns or raises
 
 
-def market_context():
+def market_context(sample=False):
     """SOL price, global market, and trending coins from CoinGecko.
 
     Returns dict with source="coingecko" on success, source="sample"
     (with an explanatory note) on any failure.
     """
+    if sample_mode(sample):
+        return sample_context()
     # Fetch each piece independently: one rate-limited endpoint should not
     # throw away the live data the others returned. Only when every call
     # fails do we degrade to labeled sample data.
@@ -97,7 +138,8 @@ def market_context():
     coins = []
     for item in (trending.get("coins") or [])[:7]:
         c = item.get("item", {})
-        coins.append({"name": c.get("name"), "symbol": c.get("symbol"),
+        coins.append({"name": clean_text(c.get("name")),
+                      "symbol": clean_text(c.get("symbol")),
                       "market_cap_rank": c.get("market_cap_rank")})
     return {
         "source": "coingecko",
@@ -121,15 +163,16 @@ def market_context():
 def coin_detail(coin_id="solana"):
     """CoinGecko coin page data (market data + community/developer stats)."""
     try:
-        d = _get(f"/coins/{coin_id}?localization=false&tickers=false"
+        d = _get(f"/coins/{urllib.parse.quote(str(coin_id), safe='')}?localization=false&tickers=false"
                  "&community_data=true&developer_data=false&sparkline=false")
     except Exception as e:  # noqa: BLE001
         return {"source": "sample", "error": str(e),
                 "note": "SAMPLE/UNAVAILABLE — CoinGecko coin detail failed."}
     md = d.get("market_data") or {}
     return {
-        "source": "coingecko", "id": d.get("id"), "name": d.get("name"),
-        "symbol": d.get("symbol"),
+        "source": "coingecko", "id": d.get("id"),
+        "name": clean_text(d.get("name")),
+        "symbol": clean_text(d.get("symbol")),
         "price_usd": (md.get("current_price") or {}).get("usd"),
         "market_cap_usd": (md.get("market_cap") or {}).get("usd"),
         "ath_usd": (md.get("ath") or {}).get("usd"),
